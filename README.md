@@ -1,4 +1,4 @@
-# REVROOM
+# REVROOM 1.1
 
 An offline engine simulator for exploring how engine choice, boost, cams and exhaust geometry change sound and power.
 
@@ -16,6 +16,19 @@ Open [outputs/Revroom.html](outputs/Revroom.html) in Chrome or Edge and click St
 **Match induction to engine** starts enabled. It selects a single turbo for the EJ25 and SR20DET, parallel twins for the 2JZ, and natural aspiration for the LS3, 1LR and F140. The 1LR also gets individual throttle bodies. These are representative builds. Changing induction type or hardware, resetting the simulator or loading a build switches matching off. Check the box again to restore it.
 
 Compare a free rev with a pull in Drive at the same RPM. Under load the exhaust pulses get stronger, intake flow increases and a turbo has more energy to spool. The sound follows the firing pulses, header lengths and cylinder banks. Listen for the EJ25's uneven pulse arrivals, the LS3's uneven big-cam idle and the higher firing frequencies of the V10 and V12 as they approach redline.
+
+### Sound controls
+
+- Click **Start engine** to hear the starter, ignition and RPM flare. Click **Stop engine** for shutdown. Drive, rev, sound tests and dyno shortcuts can start immediately. Turn up **Cam lope** for a rougher idle on any engine.
+- Open **Sound** to switch between Exterior, Interior, Engine bay and Tailpipe. Interior softens high frequencies and brings out gear whine. Transmission adjusts both whine and the clicks of a gear change. Exhaust only mutes the transmission.
+- **Silencer packing** softens the high end. Raise **Resonator depth** to enable the **Drone frequency** control. Start at the firing frequency shown in Builder at the RPM where the exhaust drones. These controls change the sound, while the existing pipe diameter, length, collector routing and muffler also affect gas flow.
+- On five engines, **Match engine** blends a short built-in recording with the simulator. Pitch tracks RPM and the recording fades outside its range. Use **Simulation only** to compare. The SR20DET uses its own synthesis throughout, with no recording layer. Exhaust only and Fixed gain mute the recorded layer.
+
+### Launch and overrun
+
+In **Ignition**, arm **Two-step** and choose a launch RPM. At rest, hold S and then W to build revs in first gear. Release S to launch. Turbo builds can use **Street** or **Rally** anti-lag to retain shaft speed briefly after a lift. The bypass airflow, late ignition and exhaust heat are approximations.
+
+Choose **Natural**, **Crackle** or **Gunshot** for the afterfire character. Start at low volume. Tailpipe flames follow exhaust ignition events, with intensity scaled by event strength and muffling.
 
 ### Backfires and lift-off
 
@@ -43,11 +56,18 @@ The drawing unfolds every engine into firing order, including boxer and V engine
 
 ## Development
 
-Edit outputs/Revroom.html directly. Its physics script models cylinder charge, heat release, exhaust flow and pressure waves. The audio worklet renders those signals and synthesizes induction sounds. A worker runs the dyno preview. The page includes calibration references. Recordings informed the numerical settings and are never mixed into playback.
+Edit outputs/Revroom.html directly. Its physics script models cylinder charge, heat release, exhaust flow and pressure waves. The audio worklet renders those signals and synthesizes induction sounds. A worker runs the dyno preview. The page lists acoustic references separately from the five embedded engine clips.
 
 After editing, reload the file and test idle, free revs, throttle release, shifts and a full dyno pull.
 
-Run `node tools/render-audio.cjs` for seven stereo WAV files in `outputs/sounds`. The first six use a controlled 12-second sweep with idle, a loaded pull to redline and throttle release at 8.2 seconds. The seventh demonstrates the LS3 intake bang at 1 second, exhaust pop at 2 seconds, spark cut at 4,500 RPM and lift at 5.5 seconds. The renderer runs the app's audio worklet at 48 kHz with the same gain for every track. The sweep timings are for comparison and do not measure vehicle acceleration.
+Run `node tools/render-audio.cjs` for eight stereo WAV files in `outputs/sounds`. The first six use a controlled 12-second sweep with idle, a loaded pull to redline and throttle release at 8.2 seconds. The seventh demonstrates the LS3 intake bang at 1 second, exhaust pop at 2 seconds, spark cut at 4,500 RPM and lift at 5.5 seconds. The eighth demonstrates the simulated SR20DET starting, building boost on two-step, launching, shifting, lifting with anti-lag and shutting down. The renderer runs the app's audio worklet at 48 kHz with the same gain for every track. The sweep timings are for comparison and do not measure vehicle acceleration.
+
+## Audio credits
+
+Short mono excerpts were trimmed, filtered and crossfaded for looping. The recordings represent related vehicles. They do not cover every engine speed and load.
+
+- The WRX, Supra and Corvette clips are [CC0](https://creativecommons.org/publicdomain/zero/1.0/) effects from Freesound by [ulose2piranha](https://freesound.org/people/ulose2piranha/sounds/273334/), [editboy23](https://freesound.org/people/editboy23/sounds/496171/) and [Angel_soto](https://freesound.org/people/Angel_soto/sounds/712593/).
+- Edvvc’s [Lexus LF-A](https://commons.wikimedia.org/wiki/File:Lexus_LF-A.ogg) and [Ferrari 599 HGTE](https://commons.wikimedia.org/wiki/File:Ferrari_599_HGTE.ogg) recordings and their pitch-stabilized adaptations are licensed under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). Keep attribution and share-alike terms with adaptations, including mixed demos featuring these clips.
 
 ## Windows 10 and 11
 
@@ -76,6 +96,10 @@ node tests/audio.cjs
 node tests/afterfire.cjs
 node tests/sound.cjs
 node tests/turbo.cjs
+node tests/launch.cjs
+node tests/startup.cjs
+node tests/recordings.cjs
+node tests/listening.cjs
 ```
 
 The audio tests check stereo levels, solver output, differences between free revs, load and overrun, and backfire audibility at 44.1 and 48 kHz. They also check ignition events and turbo response. Use headphones at low volume for a separate listening check.

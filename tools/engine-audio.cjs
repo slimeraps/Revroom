@@ -42,8 +42,24 @@ function host(rate=48000){
   const m=new Motor(),channels=[new Float32Array(128),new Float32Array(128)]
   const outputs=[channels]
   return {m,rate,channels,send(d){m.port.onmessage({data:d})},block(){
+    channels[0].fill(0);channels[1].fill(0)
     m.process([],outputs)
     return channels
   }}
 }
-module.exports={setup,host,boostAt}
+// Use the same PCM decoder and engine-to-recording map as the browser.
+const recordingFor=html.includes('const recordingLibrary=')?
+  new Function('$',section('const recordingLibrary=', 'function syncRecording()')+`
+    return voice=>{
+      const key=matchedRecordings[voice]
+      if(!key)return null
+      return {...recordingLibrary[key], data:readRecording(key)}
+    }
+  `)(id=>({textContent:section('id="'+id+'">','</script>').split('>')[1]})):null
+function attachRecording(h,voice,level=.45){
+  if(!recordingFor)throw Error('This version has no recording library')
+  const clip=recordingFor(voice)
+  h.send({kind:'recording',clip,level,rpm:clip?.rpm})
+  return clip
+}
+module.exports={setup,host,boostAt,attachRecording}

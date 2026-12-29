@@ -2,7 +2,7 @@
 // controlled sound comparisons, not simulated vehicle acceleration times.
 const {mkdirSync,writeFileSync}=require('node:fs')
 const {join}=require('node:path')
-const {setup,host,boostAt}=require('./engine-audio.cjs')
+const {setup,host,boostAt,attachRecording}=require('./engine-audio.cjs')
 const out=join(__dirname,'../outputs/sounds')
 mkdirSync(out,{recursive:true})
 const rate=48000
@@ -14,6 +14,7 @@ function render(name,base,duration,control){
   audio.writeUInt16LE(4,32);audio.writeUInt16LE(16,34);audio.write('data',36)
   audio.writeUInt32LE(bytes,40)
   const h=host(rate)
+  attachRecording(h,base.voice)
   let spin=0,boost=0,last=0,peak=0
   for(let i=0;i<n;i+=128){
     const t=i/rate
@@ -59,3 +60,22 @@ render('7-Backfires',setup(3),8,(t,d)=>({
   gas:t<5.5?unit((t-3)*3):0,load:t>=3?1:0,
   limit:4500,limiter:'spark',overrunFuel:.95
 }))
+
+// A scripted road demonstration through the same mixer. Use the simulator's
+// starter curve then supply controlled crank and transmission shaft speeds.
+const html=require('node:fs').readFileSync(join(__dirname,'../outputs/Revroom.html'),'utf8')
+const startup=new Function(html.slice(html.indexOf('function startupMotion('),
+  html.indexOf('function disengageStarter('))+'return startupMotion')()
+render('8-Launch',setup(1),14,(t,d)=>{
+  if(t<2)return {...startup(d.voice,t,d.rpm),camLope:65}
+  const shift=t>=6&&t<6.2,second=t>=6,lift=t>=9
+  const rpm=t<4?d.rpm+(3860-d.rpm)*unit((t-2)/.9):
+    !second?3860+2600*unit((t-4)/2):
+    shift?6460-2500*unit((t-6)/.2):
+    !lift?3960+2670*unit((t-6.2)/2.8):
+    (d.rpm+(6630-d.rpm)*(1-unit((t-9)/3))**1.4)*Math.exp(-6*Math.max(0,t-13))
+  return {on:t<13,rpm,gas:lift||shift?0:1,launchLimit:t<4?3800:0,
+    gear:t>=11.4?0:second?2:1,outputRpm:shift?1805:rpm/(second?2.19:3.58)*unit((t-4)/.5),
+    load:t<4||shift||t>=11.4?0:1,gearMix:1.2,listener:t<4?0:t<8.5?1:3,
+    als:lift?.88*unit(10-t):0,overrunFuel:.82,popStyle:'crackle'}
+})
