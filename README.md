@@ -1,4 +1,4 @@
-# REVROOM 1.1
+# REVROOM 1.2
 
 An offline engine simulator for exploring how engine choice, boost, cams and exhaust geometry change sound and power.
 
@@ -44,15 +44,15 @@ Open **Ignition** and try **Exhaust pop** and **Intake bang** at low volume. Bot
 Use the workshop links at the top to jump between panels. The engine controls stay in reach as you scroll.
 
 1. **Ignition** — Adjust base spark in Builder, then set timing trims at 1,000, 3,500 and 6,500 RPM. Revroom interpolates between them and applies light-load advance, boost retard and knock protection. The chart compares steady full-throttle timing with the live spark command. Progressive limiting pulls timing and skips charges over the last 4% of the rev range. Hard spark cut leaves fuel in the exhaust. Hard fuel cut stops injection.
-2. **Faults** — Choose a failed cylinder or raise the random misfire percentage. Numbers follow firing sequence. The counters show intake backfires and exhaust afterfires separately.
+2. **Faults** — Choose a failed cylinder or raise the random misfire percentage. Numbers identify physical cylinders, displayed in firing order. The counters show intake backfires and exhaust afterfires separately.
 3. **Health** — Adjust fuel grade, cooling and oil level. Hot oil reduces pressure. Knock protection removes up to 10° of advance. Persistent knock beyond that range, oil starvation, heat or excessive piston speed cause wear. Damage increases drag and misses, reduces torque and stops the engine at 100%. Correct the cause and choose Repair engine to start again. Heat and wear remain with each engine during this session. Reloading clears them. Timescales are accelerated.
 4. **Induction** — Select Individual to use one throttle per cylinder. Turbo offers a single shaft or parallel twins driven by separate groups of exhaust pulses. Blower offers Roots, twin screw and centrifugal superchargers. Each has a distinct boost curve, drive loss, intake heating and whine.
 
 ## Cutaway
 
-Start the engine and select Cutaway. Choose a firing position to track its piston travel, valve opening and latest combustion state. Slow motion runs at 1/60 speed with the latest firing flags. Live follows worklet crank phase and may skip cycles at high speed. Inspect holds the view while the simulator continues running. Drag the crank through 720° to inspect valve overlap even with the engine stopped.
+Start the engine and select Cutaway. Choose a cylinder to track its piston travel, valve opening and latest combustion state. Slow motion runs at 1/60 speed with the latest firing flags. Live follows worklet crank phase and may skip cycles at high speed. Inspect holds the view while the simulator continues running. Drag the crank through 720° to inspect valve overlap even with the engine stopped.
 
-The drawing unfolds every engine into firing order, including boxer and V engines. This is a schematic of the slider-crank geometry and effective port timing. Each valve represents the total flow area on that side. Cylinder numbers are firing positions, independent of manufacturer numbering.
+The drawing unfolds every engine into firing order, including boxer and V engines. This is a schematic of the slider-crank geometry and effective port timing. Each valve represents the total flow area on that side. Each cylinder keeps its number when you change the firing order. The labels identify cylinders in the simulation and may differ from manufacturer numbering.
 
 ## Development
 
@@ -81,7 +81,33 @@ Adjust bore, stroke and rod ratio to change swept volume and piston motion. Comp
 
 Exhaust body adds low frequency pulse energy and bite brings out sharper transients. Both controls are per engine. Set both to zero to hear the unenhanced signal. Fixed gain bypasses both controls.
 
-Save engine build keeps one slot per engine in local browser storage, including ignition, cooling, oil level, fuel grade, induction, exhaust and builder settings. Choose the same engine and Load build to recall it in neutral. Saving again replaces the slot. Moving the HTML file, changing browser profiles or clearing browser data can make saves unavailable.
+### Crank and cylinders
+
+Open **Builder → Crank & cylinders**. Each row represents a firing slot. Choose another cylinder to swap the pair. Fuel, spark, loss and exhaust runner assignments follow the physical cylinder. Each TDC entry is the crank angle at compression top dead center within a 720° four-stroke cycle. The first is fixed at zero and adjacent events must be at least 15° apart, including the gap back to zero.
+
+Use **Crossplane four** on the SR20DET or **Flat-plane V8** on the LS3 to hear different pulse spacing or bank patterns. Even spacing restores uniform intervals and keeps the order. Reset crank & trims restores both. Arbitrary schedules are experimental and may require different hardware or be mechanically infeasible.
+
+Set cylinder trims after the ECU corrections. Positive fuel lowers the commanded air/fuel ratio. Positive spark adds advance. Loss models trapped charge escaping under compression. Run the engine to compare each cylinder’s commanded mixture, timing, peak absolute pressure and indicated work per cycle. Press Enter to apply an edit or Escape to cancel.
+
+### Valvetrain and ECU
+
+Factory, Street and Race adjust opening, duration, intake and exhaust lift, and lobe fullness. A higher spring rate delays valve float and increases friction. The float estimate uses relative spring stiffness, lift, duration and lobe shape.
+
+Fuel and spark tables have four throttle rows and five RPM columns. The solver interpolates between cells and holds the edge values beyond the grid. The highlighted cell is the nearest one. Fuel changes are percentages relative to the base mixture. Ignition changes are degrees added to base spark and the Ignition panel corrections. Zero both maps removes only these table corrections.
+
+### Turbo and boost
+
+Choose **Fit turbo** if needed. The compressor chart shows corrected mass flow per wheel against absolute pressure ratio. It overlays efficiency contours, surge and choke limits, a full-throttle sweep and the current operating point. These are synthetic estimates for three compressor sizes. Efficiency and intercooler effectiveness change charge temperature.
+
+The main boost slider sets the overall target. Each of the six gear sliders sets a maximum in Drive. A setting of 32 psi removes the extra limit. Neutral and dyno pulls use the overall target. Flow limits and spool time can keep actual boost lower.
+
+### Named builds and JSON files
+
+Choose a build name and click **Save build**. Changing the name creates a separate entry. Select any saved engine and click **Load** to switch to it in neutral. Revroom can still load v1.1 saves from the same browser storage. Save under a new name to keep a converted copy. Use **Export JSON** before moving the app, changing browser profiles or clearing browser data.
+
+**Import JSON** opens a validated Revroom engine file up to 128 KB and applies its settings. Saving it locally is a separate action. Files contain design inputs and control settings. They omit audio data, current damage, temperatures, speed and driving inputs. **Factory tune** resets the active engine’s geometry, crank, trims, valvetrain, ECU and compressor settings. Saved engines stay intact.
+
+Try [SR20DET Crossplane street](examples/SR20DET-Crossplane-street.revroom.json) for a 5 psi first-gear cap and uneven firing intervals, or [LS3 Flat-plane race](examples/LS3-Flat-plane-race.revroom.json) for alternating banks and a race cam profile. These are examples for the simulator.
 
 ## Regression checks
 
@@ -100,6 +126,11 @@ node tests/launch.cjs
 node tests/startup.cjs
 node tests/recordings.cjs
 node tests/listening.cjs
+node tests/crank.cjs
+node tests/ecu.cjs
+node tests/compressor.cjs
 ```
 
 The audio tests check stereo levels, solver output, differences between free revs, load and overrun, and backfire audibility at 44.1 and 48 kHz. They also check ignition events and turbo response. Use headphones at low volume for a separate listening check.
+
+With Python Playwright and Chromium installed, run `python tests/builder.py` to exercise the builder in an isolated browser profile, including downloads, legacy saves and invalid imports.
