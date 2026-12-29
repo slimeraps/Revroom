@@ -1,0 +1,64 @@
+name: Windows installer
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test simulation and audio
+        shell: pwsh
+        run: |
+          foreach ($test in Get-ChildItem tests/*.cjs) {
+            node $test.FullName
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $compiler = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+          if (!(Test-Path $compiler)) { choco install nsis -y --no-progress }
+          & $compiler windows\Revroom.nsi
+      - name: Install and check Start menu launch target in Edge
+        shell: pwsh
+        run: |
+          $setup = Start-Process .\outputs\Revroom-Setup.exe -ArgumentList '/S' -PassThru -Wait
+          if ($setup.ExitCode -ne 0) { throw "Setup failed" }
+          $dir = "$env:LOCALAPPDATA\Programs\Revroom"
+          $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Revroom'
+          $link = Join-Path ([Environment]::GetFolderPath('Programs')) 'Revroom.lnk'
+          $desktop = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'Revroom.lnk'
+          foreach ($path in @($link, $desktop, $key)) {
+            if (!(Test-Path $path)) { throw "Missing $path" }
+          }
+          if ((Get-FileHash "$dir\Revroom.html").Hash -ne (Get-FileHash outputs\Revroom.html).Hash) {
+            throw "Installed file differs from source"
+          }
+          $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
+          if ($shortcut.Arguments -notmatch '^--app="(file:///[^"]+)"$') { throw "Invalid app shortcut" }
+          $url = [uri]$Matches[1]
+          if ($url.LocalPath -ne "$dir\Revroom.html") { throw "Incorrect app URL" }
+          $output = "$env:RUNNER_TEMP\revroom-dom.html"
+          $argsList = '--headless=new --no-first-run --user-data-dir="{0}\edge-test" --dump-dom "{1}"' -f $env:RUNNER_TEMP, $url.AbsoluteUri
+          $edge = Start-Process $shortcut.TargetPath -ArgumentList $argsList -RedirectStandardOutput $output -PassThru -Wait
+          if ($edge.ExitCode -ne 0 -or (Get-Content $output -Raw) -notmatch '<span id="model">[^<]+</span>') {
+            throw "Edge failed to initialize the engine selector"
+          }
+          $uninstall = Start-Process "$dir\Uninstall.exe" -ArgumentList '/S' -PassThru -Wait
+          if ($uninstall.ExitCode -ne 0) { throw "Uninstall failed" }
+          foreach ($path in @($link, $desktop, $key, "$dir\Revroom.html")) {
+            if (Test-Path $path) { throw "Uninstall left $path behind" }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Revroom-Windows
+          path: outputs/Revroom-Setup.exe
+          if-no-files-found: error
