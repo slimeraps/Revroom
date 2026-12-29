@@ -1,0 +1,5 @@
+/work/
+/outputs/*
+!/outputs/Revroom.html
+.env*
+node_modules/
