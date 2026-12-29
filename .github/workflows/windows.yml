@@ -13,7 +13,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Test simulation and audio
         shell: pwsh
         run: |
@@ -26,7 +26,8 @@ jobs:
         run: |
           $compiler = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
           if (!(Test-Path $compiler)) { choco install nsis -y --no-progress }
-          & $compiler windows\Revroom.nsi
+          Set-Location windows
+          & $compiler Revroom.nsi
       - name: Install and check Start menu launch target in Edge
         shell: pwsh
         run: |
@@ -57,8 +58,30 @@ jobs:
           foreach ($path in @($link, $desktop, $key, "$dir\Revroom.html")) {
             if (Test-Path $path) { throw "Uninstall left $path behind" }
           }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: Revroom-Windows
           path: outputs/Revroom-Setup.exe
           if-no-files-found: error
+
+  release-assets:
+    if: github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/v')
+    needs: installer
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: Revroom-Windows
+          path: outputs
+      - name: Attach the tested installer and portable app to a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" = true
+          sha256sum outputs/Revroom-Setup.exe outputs/Revroom.html
+          gh release upload "$GITHUB_REF_NAME" outputs/Revroom-Setup.exe outputs/Revroom.html

@@ -1,7 +1,7 @@
 Unicode true
 RequestExecutionLevel user
 Name "Revroom"
-OutFile "../outputs/Revroom-Setup.exe"
+OutFile "..\outputs\Revroom-Setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\Revroom"
 SetCompressor /SOLID lzma
 !include "MUI2.nsh"
@@ -34,7 +34,7 @@ found:
     Abort "Could not convert the installation path to a file URL."
   ClearErrors
   SetOutPath "$INSTDIR"
-  File "../outputs/Revroom.html"
+  File "..\outputs\Revroom.html"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   StrCpy $2 '--app="$1"'
   CreateShortcut "$SMPROGRAMS\Revroom.lnk" "$0" '$2'
