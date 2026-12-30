@@ -3,7 +3,14 @@
 const {mkdirSync,writeFileSync}=require('node:fs')
 const {join}=require('node:path')
 const {setup,host,boostAt,attachRecording}=require('./engine-audio.cjs')
-const out=join(__dirname,'../outputs/sounds')
+const effects=process.argv[2]==='--effects'
+const turbos=process.argv[2]==='--turbos'
+const six=process.argv[2]==='--six'
+const recordings=process.argv[2]==='--recordings'
+const dry=turbos&&process.argv.includes('--dry')
+const folder=six?'six':recordings?'recordings':effects?'effects':turbos?(dry?'turbos-dry':'turbos'):'sounds'
+const destination=(effects||turbos||six||recordings)&&process.argv.slice(3).find(arg=>arg!=='--dry')
+const out=destination||join(__dirname,'../outputs',folder)
 mkdirSync(out,{recursive:true})
 const rate=48000
 function render(name,base,duration,control){
@@ -14,7 +21,7 @@ function render(name,base,duration,control){
   audio.writeUInt16LE(4,32);audio.writeUInt16LE(16,34);audio.write('data',36)
   audio.writeUInt32LE(bytes,40)
   const h=host(rate)
-  attachRecording(h,base.voice)
+  if(folder==='sounds')attachRecording(h,base.voice)
   let spin=0,boost=0,last=0,peak=0
   for(let i=0;i<n;i+=128){
     const t=i/rate
@@ -22,12 +29,15 @@ function render(name,base,duration,control){
     d.vent=last-d.gas>.15?Math.sqrt(boost/10)*(last-d.gas):0
     last=d.gas
     const target=Math.sqrt(boostAt(d)/20)
-    spin+=(target-spin)*(1-Math.exp(-128/rate*(target>spin?3.5:1.92)))
+    const rise=turbos?[6.3,3.35,1.8][d.size]:3.5
+    const coast=turbos?[2.7,1.92,1.35][d.size]:1.92
+    spin+=(target-spin)*(1-Math.exp(-128/rate*(target>spin?rise:coast)))
     boost+=(20*spin*spin*d.gas-boost)*(1-Math.exp(-128/rate*(d.gas?15:29)))
     h.send({...d,boost,spin,spinB:d.twin?spin*.99:0})
     const channels=h.block()
     for(let j=0;j<128 && i+j<n;j++){
-      const gain=.69*Math.min(1,(i+j)/2400,(n-i-j)/7200)
+      // The close engine bay mic and fixed gain run hotter than the exterior view.
+      const gain=(turbos?.41:.69)*Math.min(1,(i+j)/2400,(n-i-j)/7200)
       for(let c=0;c<2;c++){
         const v=channels[c][j]*gain
         if(!Number.isFinite(v)||Math.abs(v)>=1)throw Error('Invalid sample')
@@ -40,6 +50,63 @@ function render(name,base,duration,control){
   writeFileSync(join(out,name+'.wav'),audio)
 }
 const unit=t=>Math.min(1,Math.max(0,t))
+// Controlled effects reel. No engine recording loop or per-clip normalization.
+// Use REVROOM_HTML and a second destination to compare the same performance.
+if(six){
+  // Zero boost keeps the wastegate closed. Capture the unmuffled exhaust
+  // at idle, through a free rev and on overrun with no recording or pops.
+  render('2JZ-Unmuffled',setup(2),6.5,(t,d)=>({
+    target:0,pipe:2,linear:true,solo:true,listener:0,load:0,overrunFuel:0,
+    rpm:d.rpm+(6600-d.rpm)*unit((t-1)/3.15)*(1-unit((t-4.35)/1.74))**1.45,
+    gas:t<4.35?unit((t-1)*4):0
+  }))
+  return
+}
+if(recordings){
+  // Trigger the dashboard's recorded-only preview once, on a block boundary.
+  for(const [size,label] of ['Small','Street','Big'].entries()){
+    render(label,setup(1),3.4,t=>({size,linear:true,previewFire:t===.16?'turbo':''}))
+  }
+  return
+}
+if(turbos){
+  // Matched SR20 pulls, engine bay mic. Give the big wheel time to build
+  // pressure. The simulator sets the boost ceiling and the worklet mixes it.
+  for(const [size,label] of ['Small','Street','Big'].entries()){
+    render(label,setup(1),5.5,t=>({
+      rpm:1950+3950*unit((t-.16)/2.95)-Math.max(0,t-4)*2650,
+      size,linear:true,listener:2,turboBlend:dry?0:.75,
+      gas:t<4?unit((t-.16)*5):0,load:1,overrunFuel:0
+    }))
+  }
+  return
+}
+if(effects){
+  // Hot V8, with the fuel on overrun left to the live combustion solver.
+  render('LS3-Afterfire',setup(3),5,(t,d)=>{
+    const first=t<2.25, time=first?t:t-2.25
+    const gas=time<1.38?unit((time-.14)*5):0
+    const rpm=first?d.rpm:2450
+    return {rpm:rpm+(first?4400:3600)*unit((time-.14)/1.24)-Math.max(0,time-1.38)*3150,
+      gas,load:gas,popStyle:first?'crackle':'gunshot',overrunFuel:.8}
+  })
+  // Leave the lift clear of afterfires to hear the whole flutter decay.
+  render('SR20DET-Flutter',setup(1),5,t=>({
+    rpm:1950+4680*unit((t-.18)/3.02)-Math.max(0,t-3.2)*2650,
+    gas:t<3.2?unit((t-.18)*5):0,load:1,overrunFuel:0
+  }))
+  // Full mix through a shift and a long throttle release on twins.
+  render('2JZ-Twins',setup(2),8,t=>{
+    const second=t>=2.7,shift=second&&t<2.9,lift=t>=5.7
+    const rpm=!second?2200+4720*unit((t-.2)/2.5):
+      shift?6920-2620*unit((t-2.7)/.2):
+      4300+2590*unit((t-2.9)/2.8)-Math.max(0,t-5.7)*2150
+    return {rpm,gas:lift||shift?0:unit((t-.2)*6),load:shift?0:1,
+      gear:second?2:1,outputRpm:shift?1930:rpm/(second?2.19:3.58),
+      target:18,popStyle:'crackle',overrunFuel:.7}
+  })
+  return
+}
 function sweep(t,d){
   const idle=d.rpm+6*Math.sin(4.1*t)+4*Math.sin(7.2*t)
   const pedal=unit((t-1.9)/.52)

@@ -40,6 +40,7 @@ function setup(i){
 function host(rate=48000){
   const Motor=motorFor(Processor,()=>{},rate)
   const m=new Motor(),channels=[new Float32Array(128),new Float32Array(128)]
+  if(turboSamples)m.port.onmessage({data:turboSamples})
   const outputs=[channels]
   return {m,rate,channels,send(d){m.port.onmessage({data:d})},block(){
     channels[0].fill(0);channels[1].fill(0)
@@ -48,6 +49,9 @@ function host(rate=48000){
   }}
 }
 // Use the same PCM decoder and engine-to-recording map as the browser.
+const recordingElement=id=>({textContent:section('id="'+id+'">','</script>').split('>')[1]})
+const turboSamples=html.includes('function readTurboSamples()')?
+  new Function('$',section('function readPcm(', 'function syncRecording()')+'return readTurboSamples()')(recordingElement):null
 const recordingFor=html.includes('const recordingLibrary=')?
   new Function('$',section('const recordingLibrary=', 'function syncRecording()')+`
     return voice=>{
@@ -55,7 +59,7 @@ const recordingFor=html.includes('const recordingLibrary=')?
       if(!key)return null
       return {...recordingLibrary[key], data:readRecording(key)}
     }
-  `)(id=>({textContent:section('id="'+id+'">','</script>').split('>')[1]})):null
+  `)(recordingElement):null
 function attachRecording(h,voice,level=.45){
   if(!recordingFor)throw Error('This version has no recording library')
   const clip=recordingFor(voice)

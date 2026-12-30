@@ -1,3 +1,5 @@
+// Zero semitones isolates the original physical shaft orders. The default
+// pitched paths and real PCM are tested together in turbo-samples.cjs.
 const fs=require('node:fs')
 const assert=require('node:assert/strict')
 const html=fs.readFileSync(require('node:path').join(__dirname,'../outputs/Revroom.html'),'utf8')
@@ -13,8 +15,9 @@ const Motor=new Function('AudioWorkletProcessor','registerProcessor','sampleRate
 function render(ix,{valve=0,load=1,boost=14,rpm=5000,size=1,twin=false}={}){
  const m=new Motor()
  const channels=[new Float32Array(128),new Float32Array(128)]
- const d={...configure(ix),rpm,size,boost,spin:Math.sqrt(boost/20),spinB:.78,valve,load,twin}
+ const d={...configure(ix),turboPitch:0,rpm,size,boost,spin:Math.sqrt(boost/20),spinB:.78,valve,load,twin}
  m.stream=[]
+ let shaftHz
  const out=[]
  for(let i=0;i<563;i++){
    const t=(i-225)*128/48000
@@ -22,10 +25,11 @@ function render(ix,{valve=0,load=1,boost=14,rpm=5000,size=1,twin=false}={}){
    const gas=t<0?1:0
    m.port.onmessage({data:{...d,spin,gas,load:load*gas,boost:boost*gas,vent:i===225?Math.sqrt(boost/10):0}})
    m.process([],[channels])
+   if(i===224)shaftHz=m.rotor.hz
    out.push(...channels[0],...channels[1])
  }
  const a=Float32Array.from(m.stream)
- return {audio:Float32Array.from(out),spool:a.filter((_,i)=>i%2===0),dump:a.filter((_,i)=>i%2===1)}
+ return {shaftHz,audio:Float32Array.from(out),spool:a.filter((_,i)=>i%2===0),dump:a.filter((_,i)=>i%2===1)}
 }
 // Compare steady WOT to the first 250 ms of a throttle lift. In each
 // render verify that all stereo mix samples stay bounded and finite.
@@ -60,9 +64,11 @@ for(const ix of [1,2]){
   assert.equal(rms(pre(result.dump)),0)
   assert.ok(rms(result.dump.subarray(60000))<.1*rms(lift(result.dump)))
  }
- const tone=1800*Math.sqrt(14/20)
+ const tone=full.shaftHz
+ assert.ok(tone>1950&&tone<2150,'street wheel at full boost')
+ assert.ok(low.shaftHz>1000&&low.shaftHz<1150,'street wheel at 4 psi')
  assert.ok(amplitude(pre(full.spool),tone)>amplitude(pre(full.spool),tone+180)*4)
- assert.ok(amplitude(pre(low.spool),1800*Math.sqrt(4/20))>amplitude(pre(low.spool),tone)*2)
+ assert.ok(amplitude(pre(low.spool),low.shaftHz)>amplitude(pre(low.spool),tone)*2)
  const spool=rms(pre(full.spool)),release=rms(lift(full.dump))
  assert.ok(spool>rms(pre(free.spool))*1.05)
  assert.ok(spool>rms(pre(low.spool))*1.4)
